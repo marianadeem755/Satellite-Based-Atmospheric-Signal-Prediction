@@ -266,7 +266,7 @@ The notebook uses only the competition data, with no external data or pretrained
 
 | Public LB | Honest validation (unseen sites) | Predict-0 baseline |
 |---|---|---|
-| **1.01690** | **0.8505** overall MCRMSE | 0.9963 |
+| **1.01744** | ** 0.8505** overall MCRMSE | 0.9963 |
 
 #### V2 Approach
 
@@ -314,7 +314,7 @@ Most of the improvement over the predict-0 baseline comes from `t_aai`, `t_firms
 
 #### V2 Notes and Limitations
 
-- The honest validation score (0.8505) and public leaderboard score (1.01690) are measured on different sites, so their absolute values cannot be compared directly.
+- The honest validation score (0.8505) and public leaderboard score (1.01744) are measured on different sites, so their absolute values cannot be compared directly.
 - Shrinkage factors and honest validation are recomputed during every notebook run.
 - The explanations for improvements from wind, urban texture, and hot pixels are hypotheses, not proven physical mechanisms.
 - `t_ch4` and `t_co` remain close to zero predictions, with no reliable predictive signal identified.
