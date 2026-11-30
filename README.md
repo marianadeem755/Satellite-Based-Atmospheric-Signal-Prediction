@@ -39,8 +39,21 @@ This repository contains multiple versions of our team's OBSCURA competition sol
       - [V2 Notes and Limitations](#v2-notes-and-limitations)
       - [V2 Integrity](#v2-integrity)
       - [V2 How to Run](#v2-how-to-run)
+   - [Version 3 (V3)](#version-3-v3)
+      - [V3 Overview](#v3-overview)
+      - [V3 Part 1: v14 Prediction Pipeline](#v3-part-1-v14-prediction-pipeline)
+      - [V3 Part 2: Updated v102 Pipeline](#v3-part-2-updated-v102-pipeline)
+      - [V3 Final Blending](#v3-final-blending)
+      - [V3 Results](#v3-results)
+      - [V3 How to Run](#v3-how-to-run)
+   - [Version 4 (V4)](#version-4-v4)
+      - [V4 Overview](#v4-overview)
+      - [V4 Feature Engineering](#v4-feature-engineering)
+      - [V4 Target-Specific Models](#v4-target-specific-models)
+      - [V4 Validation and Calibration](#v4-validation-and-calibration)
+      - [V4 Results](#v4-results)
+      - [V4 How to Run](#v4-how-to-run)
 4. [Team and rules](#4-team-and-rules)
-
 ---
 
 ## 1. Problem
@@ -84,6 +97,8 @@ Targets are scaled so that **predicting 0 gives an RMSE of about 1.0** on every 
 ## 3. Notebook Versions
 
 ### Version 1 (V1)
+**Notebook Link:** `[satellite-based-atmospheric-prediction-v3(1).ipynb](https://www.kaggle.com/code/mnkaggler/satellite-based-atmospheric-signal-prediction-v1)`
+
 **Note:** Version labels such as v102, v103, v138, and v14 refer to individual model experiments and pipeline variants, not the repository's notebook version numbers.
 
 #### Data handling details
@@ -200,16 +215,11 @@ Rows from one site share weather, terrain and surface, so ordinary cross-validat
 | `t_firms` | 0.9931 | 0.7882 | 20.6% |
 | **Overall** | 0.9971 | **0.8483** | 14.9% |
 
-**Public leaderboard**
+**Public leaderboard score (V1)**
 
-| Submission | Score |
-|---|---|
-| v102 (this notebook's model) | 1.01807 |
-| v138 (final single model) | 1.01690 |
-| Separate pipeline (v14) | 1.01761 |
-| Per-target blend of the three files (best) | **1.01510** |
-
-The blend's validation gain over v138 alone is only about 0.0001, so part of its leaderboard gain is probably noise. It is submitted next to v138 alone, never as the only submission.
+| Notebook version | Public LB score |
+|---|---:|
+| **Version 1 (V1)** | **1.01807** |
 
 #### What worked and what did not
 
@@ -243,9 +253,10 @@ The blend's validation gain over v138 alone is only about 0.0001, so part of its
 
 Dependencies: Python, NumPy, pandas, SciPy, scikit-learn, CatBoost, joblib (LightGBM and XGBoost are imported by the notebook).
 
+
 ### Version 2 (V2)
 
-**Notebook:** [`Site-Aware Satellite Prediction| V02.ipynb`](Site-Aware%20Satellite%20Prediction%7C%20V02.ipynb)
+**Notebook:** `Site-Aware Satellite Prediction| V02.ipynb`
 
 **Overview**
 
@@ -328,6 +339,142 @@ Most of the improvement over the predict-0 baseline comes from `t_aai`, `t_firms
 **Runtime:** Approximately 28 minutes for the first image-chip feature extraction and around 1.5 to 2 hours for the complete run. Later runs are faster because extracted features are saved.
 
 **Dependencies:** Python 3, NumPy, pandas, SciPy, scikit-learn, CatBoost, joblib, and threadpoolctl.
+
+---
+
+### Version 3 (V3)
+
+**Notebook file:** `satellite-based-atmospheric-prediction-v3(1).ipynb`
+
+**Public leaderboard score:** **1.01633**
+
+#### V3 Overview
+
+Version 3 brings two complete prediction pipelines together in one notebook and combines their predictions into a final submission. Both pipelines are trained using the competition dataset, without depending on prediction files from separate notebooks.
+
+The notebook contains the v14 pipeline, the updated v102 pipeline, and a final equal-weight blend.
+
+#### V3 Part 1: v14 Prediction Pipeline
+
+The first part combines satellite image features, environmental information, and target-specific model selection.
+
+- **Data preparation:** Loads the competition data and creates additional weather-related features.
+- **Satellite image features:** Builds two image feature sets from Sentinel-2 chips, using spectral bands, statistics, vegetation indices, band ratios, image texture, and spatial information.
+- **Feature-set comparison:** Compares tabular-only and image-augmented feature sets, then selects a suitable feature set for each target.
+- **Validation:** Uses site-based and regime-based validation folds to evaluate model performance across different groups of locations.
+- **Model experiments:** Compares LightGBM variants, CatBoost, and MLP models using out-of-fold predictions.
+- **Centered predictions:** Uses held-out predictions to estimate target-specific prediction adjustments.
+- **Team pipeline:** Runs the v100 implementation, with the v99 fallback retained if v100 cannot complete or no new candidate meets the selection requirements. The team component uses HistGradientBoosting, Ridge, SVR, CatBoost, and a two-stage fire model in its experiments.
+
+The v14 output is generated using the original target-specific weights and the fire prediction lower bound.
+
+#### V3 Part 2: Updated v102 Pipeline
+
+The second part integrates the updated v102 training pipeline directly into the notebook.
+
+- **Additional image features:** Extracts spectral, hot-pixel, spatial, and texture features from the satellite chips.
+- **Target-specific feature matrices:** Builds separate feature matrices for methane, nitrogen dioxide, carbon monoxide, aerosol index, and fire/flare.
+- **Model training:** Uses HistGradientBoosting and Ridge as the main members, with CatBoost and a two-stage fire model for `t_firms`.
+- **Fire feature pruning:** Applies the D1 feature-group removal strategy to `t_firms`, retaining the selected hot-pixel and related feature families.
+- **NO2 and AAI treatment:** Uses 50/50 full-and-lean feature-matrix averages for `t_no2` and `t_aai`.
+- **Validation and shrinkage:** Uses site-grouped folds and repeated half-site comparisons. Candidate changes are retained only when they meet the predefined improvement and consistency rules. Target-specific shrinkage factors are applied to the final predictions.
+
+The notebook's recorded component-level validation reports the v100 team pipeline moving from 0.8549 to 0.8526 MCRMSE, and the v102 pipeline moving from 0.8602 to 0.8547 MCRMSE. These are held-out-site validation results, not public leaderboard scores.
+
+#### V3 Final Blending
+
+The final section combines the predictions from the two pipelines:
+
+- **v14 pipeline:** 50% weight.
+- **v102 pipeline:** 50% weight.
+
+Before blending, the notebook checks the required columns, sample IDs, row alignment, and prediction values. It also applies the training minimum as the lower bound for Fire/Flare (`t_firms`).
+
+The uploaded V3 notebook writes the final blended file as `submission.csv`.
+
+#### V3 Results
+
+| Result type | Score |
+|---|---:|
+| Public leaderboard (V3) | **1.01633** |
+
+The held-out-site component validation figures above are reported separately from the public leaderboard score because they are measured on different validation data.
+
+#### V3 How to Run
+
+1. Open the V3 notebook on Kaggle and attach the OBSCURA competition data (`train.csv`, `test.csv`, `sample_submission.csv`, and `images/`).
+2. Run the notebook cells in order so the v14 and v102 pipelines generate their prediction files.
+3. Run the final blending section after both pipeline outputs are available.
+4. Check that the final output file, `submission.csv`, has the required columns, matching sample IDs, and finite predictions.
+
+---
+
+### Version 4 (V4)
+
+**Notebook file:** `predict-atmospheric-intelligence-from-satellite-v5.ipynb`  
+**Version note:** The notebook's internal description says "fifth stage", but this notebook is documented as **V4**, as intended for this repository.
+
+**Public leaderboard score:** **1.01575**
+
+#### V4 Overview
+
+Version 4 focuses on turning the 14-layer satellite image chips into numerical feature families and building target-specific prediction models. It combines image-derived information with the 29 supplied tabular features, then applies model selection, site-aware validation, and target-specific shrinkage.
+
+The notebook uses the OBSCURA competition data and standard open-source libraries. It does not use external data or pretrained models.
+
+#### V4 Feature Engineering
+
+The notebook first loads the 14-layer Sentinel-2 chips and uses clear, valid pixels for image feature extraction. It then builds and caches several feature families:
+
+- **v1 and v2:** Band means, spreads, percentiles, band ratios, vegetation and water indices, haze-style ratios, and texture descriptors.
+- **v3, v4, and v7:** Bright SWIR pixels, hotspot clusters, cluster sizes, threshold-based pixel shares, and local contrast.
+- **v16:** Brightness-threshold shares and hot-pixel groups, used especially for aerosol and fire-related features.
+- **v17 and v23:** Smoothed hot-pixel descriptors and finer brightest-pixel ranks.
+- **v19:** Urban-texture features such as edges, local standard deviation, and built-up index, used for the NO2 feature set.
+- **Weather interactions:** Adds inverse-wind and texture interactions for NO2, and solar-radiation/temperature interactions with surface features for AAI.
+
+The extracted image feature tables are cached so they can be reused in later runs.
+
+#### V4 Target-Specific Models
+
+The notebook constructs a separate feature matrix for each target rather than using one identical feature set for all five targets.
+
+| Target | Feature setup | Model members |
+|---|---|---|
+| `t_ch4` | Base feature matrix | HGB + Ridge |
+| `t_no2` | Base features with v19 urban texture and P1 inverse-wind interactions; random-subspace copies | HGB + Ridge random-subspace members |
+| `t_co` | Base feature matrix | HGB + Ridge |
+| `t_aai` | Base features with v16 brightness and A2 weather/surface interactions | HGB + Ridge |
+| `t_firms` | Hot-pixel feature families with D1 removal of selected `img_`, `x_`, and other feature groups; 118 columns retained | Two-stage U75 fire model + Ridge + CatBoost |
+
+The main HGB configuration uses 200 iterations, a 0.05 learning rate, depth 3, a minimum leaf size of 40, and L2 regularization of 1. Ridge uses median imputation, a quantile transform, and alpha 100. The CatBoost fire member uses depth 4, 250 iterations, learning rate 0.06, and L2 leaf regularization of 5.
+
+The full run uses 8 bags for the final target predictions.
+
+#### V4 Validation and Calibration
+
+- **Site-grouped folds:** Keeps all rows from a site together when creating validation folds.
+- **Shrinkage:** Uses target-specific factors: 0.438 for `t_ch4`, 0.944 for `t_no2`, 0.481 for `t_co`, and 1.000 for both `t_aai` and `t_firms`.
+- **Time-aware calibration:** The notebook checks for a usable `rel_day` column before applying its time-aware adjustment. In the saved run, no usable `rel_day` column was available, so the stored factors were retained.
+- **Candidate comparison:** The main and old-factor prediction files were identical in the saved run, as reported by the notebook's per-target difference check.
+
+The notebook's performance-evaluation cell also displays an earlier unseen-site reference result of 0.8483 MCRMSE against a 0.9971 predict-0 baseline. That cell explicitly labels the figures as coming from an earlier evaluation run, not a result recomputed in that cell.
+
+#### V4 Results
+
+| Result type | Score |
+|---|---:|
+| Public leaderboard (V4) | **1.01575** |
+
+The public leaderboard score is kept separate from the earlier validation reference shown inside the notebook.
+
+#### V4 How to Run
+
+1. Open the V4 notebook on Kaggle and attach the OBSCURA competition data (`train.csv`, `test.csv`, `sample_submission.csv`, and `images/`).
+2. Run the notebook cells in order. The first full run extracts the image feature families and saves their feature tables for reuse.
+3. Review the site-based validation, stored shrinkage factors, and time-column check.
+4. The inference section writes `submission_v03_main.csv` and `submission_v03_oldfactors.csv`. In the saved run, these two files were identical because the time-aware calibration branch was not used.
+
 
 ## 4. Team and rules
 
