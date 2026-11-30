@@ -4,7 +4,7 @@
 
 **Kaggle team: Obscura Nexus Quartet**
 
-A complete pipeline: Sentinel-2 style image chips become compact feature tables, small target-specific model teams are trained under strict site-level validation, weak predictions are shrunk toward zero, and a checked submission file is written.
+This repository contains multiple versions of our team's OBSCURA competition solutions. Each notebook presents its own approach to satellite image feature extraction, target-specific model development, site-based validation, and prediction generation. The notebooks document our progress and experiments across different versions.
 
 | | |
 |---|---|
@@ -14,7 +14,7 @@ A complete pipeline: Sentinel-2 style image chips become compact feature tables,
 | Test data | 1,221 rows from **new sites**, later in time |
 | Inputs | 29 tabular columns + one 14-layer image chip per row |
 | Metric | MCRMSE (mean of the 5 per-target RMSEs, lower is better) |
-| Models | scikit-learn, CatBoost, SciPy (LightGBM and XGBoost are also imported). No pretrained models, no external data |
+| Libraries | Python, NumPy, pandas, SciPy, scikit-learn, CatBoost, and other libraries used across the notebook versions |
 
 ## Contents
 
@@ -31,6 +31,14 @@ A complete pipeline: Sentinel-2 style image chips become compact feature tables,
       - [What worked and what did not](#what-worked-and-what-did-not)
       - [Limitations](#limitations)
       - [How to run](#how-to-run)
+   - [Version 2 (V2)](#version-2-v2)
+      - [V2 Approach](#v2-approach)
+      - [V2 Model of Each Target](#v2-model-of-each-target)
+      - [V2 Validation Protocol](#v2-validation-protocol)
+      - [V2 Results](#v2-results)
+      - [V2 Notes and Limitations](#v2-notes-and-limitations)
+      - [V2 Integrity](#v2-integrity)
+      - [V2 How to Run](#v2-how-to-run)
 4. [Team and rules](#4-team-and-rules)
 
 ---
@@ -76,6 +84,7 @@ Targets are scaled so that **predicting 0 gives an RMSE of about 1.0** on every 
 ## 3. Notebook Versions
 
 ### Version 1 (V1)
+**Note:** Version labels such as v102, v103, v138, and v14 refer to individual model experiments and pipeline variants, not the repository's notebook version numbers.
 
 #### Data handling details
 
@@ -233,6 +242,92 @@ The blend's validation gain over v138 alone is only about 0.0001, so part of its
 4. The notebook writes `submission.csv`, using the best candidate by held-out score, with the fire floor applied.
 
 Dependencies: Python, NumPy, pandas, SciPy, scikit-learn, CatBoost, joblib (LightGBM and XGBoost are imported by the notebook).
+
+### Version 2 (V2)
+
+**Notebook:** [`Site-Aware Satellite Prediction| V02.ipynb`](Site-Aware%20Satellite%20Prediction%7C%20V02.ipynb)
+
+**Overview**
+
+Version 2 (V02) introduces a site-aware modeling pipeline for predicting the five atmospheric targets in the OBSCURA competition. It includes image feature extraction, target-specific feature selection, model training, shrinkage optimization, and site-based validation.
+
+The notebook uses only the competition data, with no external data or pretrained models.
+
+| Public LB | Honest validation (unseen sites) | Predict-0 baseline |
+|---|---|---|
+| **1.01690** | **0.8505** overall MCRMSE | 0.9963 |
+
+#### V2 Approach
+
+The main steps of this pipeline are:
+
+1. **Image Feature Extraction:** Extracts features from clear satellite image pixels, including band statistics, hot-pixel descriptors, and urban-texture features.
+2. **Target-Specific Features:** Creates separate feature sets for each target and keeps the feature groups that perform better during validation.
+3. **Model Training:** Uses Histogram Gradient Boosting (HGB), Ridge, CatBoost, SVR, and a two-stage high/low fire model.
+4. **Prediction Shrinkage:** Applies a target-specific multiplier selected on a 0.05 grid using site-wise out-of-fold predictions. This keeps weak predictions closer to zero.
+5. **Site-Based Validation:** Keeps complete sites together during validation to evaluate performance on unseen locations.
+6. **Predefined Adoption Rule:** Accepts the random-subspace approach for NO2 only after it meets the predefined improvement and consistency requirements.
+
+#### V2 Model of Each Target
+
+| Target | Models | Additional Features |
+|---|---|---|
+| `t_ch4` | HGB + Ridge | None |
+| `t_no2` | HGB + Ridge, 8 random-subspace copies each | v19 urban texture + P1 (texture × 1 / (wind + 1)) |
+| `t_co` | HGB + Ridge | None |
+| `t_aai` | HGB + Ridge | v16 brightness + A2 (solar radiation and temperature × surface features) |
+| `t_firms` | Two-stage + Ridge + CatBoost, with an SVR variant | Hot-pixel feature families and D1 removal of 130 noisy columns |
+
+#### V2 Validation Protocol
+
+The pipeline uses site-based validation because rows from the same site can share similar environmental and surface characteristics.
+
+- **Shrinkage Selection:** Uses 5-fold site-wise out-of-fold predictions, averaged over 8 random site partitions.
+- **Half-Site Evaluation:** Selects settings on one half of the sites and evaluates them on the other half.
+- **Repeated Comparisons:** Runs 8 partition sets × 20 half-site splits × 2 directions.
+- **Adoption Rule:** The random-subspace change for `t_no2` must improve by at least 0.0012, win in at least 75% of runs, achieve the required improvement in both site halves, and perform better in at least 75% of partition sets.
+
+#### V2 Results
+
+**Honest validation (Overall MCRMSE)**
+
+| Run | `t_ch4` | `t_no2` | `t_co` | `t_aai` | `t_firms` | Overall |
+|---|---:|---:|---:|---:|---:|---:|
+| Predict-0 | 1.0001 | 0.9958 | 0.9960 | 0.9983 | 0.9915 | 0.9963 |
+| Reference (v98) | 0.9998 | 0.9055 | 0.9859 | 0.5769 | 0.7913 | 0.8519 |
+| **V02** | **0.9998** | **0.8988** | **0.9859** | **0.5769** | **0.7913** | **0.8505** |
+
+The random-subspace copies for `t_no2` improved the reference score by 0.0013, performed better in 96% of the runs, and achieved improvements in all 8 partition sets.
+
+Most of the improvement over the predict-0 baseline comes from `t_aai`, `t_firms`, and `t_no2`.
+
+#### V2 Notes and Limitations
+
+- The honest validation score (0.8505) and public leaderboard score (1.01690) are measured on different sites, so their absolute values cannot be compared directly.
+- Shrinkage factors and honest validation are recomputed during every notebook run.
+- The explanations for improvements from wind, urban texture, and hot pixels are hypotheses, not proven physical mechanisms.
+- `t_ch4` and `t_co` remain close to zero predictions, with no reliable predictive signal identified.
+- Validation results are estimates and do not guarantee private leaderboard performance.
+- The repository shares the modeling approach and is not itself the final submission file or final model selection.
+
+#### V2 Integrity
+
+- Uses only the competition's training data.
+- No external data or pretrained models are used.
+- No test labels or leaderboard probing are used.
+- The final sanity check compares candidate and reference predictions without using test labels.
+
+#### V2 How to Run
+
+1. Open the notebook on Kaggle and attach the OBSCURA competition dataset (`train.csv`, `test.csv`, `sample_submission.csv`, and `images/`).
+2. Run all notebook cells.
+3. Review the per-target errors and overall MCRMSE.
+4. Check the label-free sanity check output (`GUARD: CLEAN`).
+5. The notebook generates reference and candidate prediction files without overwriting `submission.csv`.
+
+**Runtime:** Approximately 28 minutes for the first image-chip feature extraction and around 1.5 to 2 hours for the complete run. Later runs are faster because extracted features are saved.
+
+**Dependencies:** Python 3, NumPy, pandas, SciPy, scikit-learn, CatBoost, joblib, and threadpoolctl.
 
 ## 4. Team and rules
 
