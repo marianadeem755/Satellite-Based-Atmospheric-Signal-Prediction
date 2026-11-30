@@ -20,15 +20,18 @@ A complete pipeline: Sentinel-2 style image chips become compact feature tables,
 
 1. [Problem](#1-problem)
 2. [Data](#2-data)
-3. [Approach in one picture](#3-approach-in-one-picture)
-4. [Features](#4-features)
-5. [Models](#5-models)
-6. [Validation protocol](#6-validation-protocol)
-7. [Results](#7-results)
-8. [What worked and what did not](#8-what-worked-and-what-did-not)
-9. [Limitations](#9-limitations)
-10. [How to run](#10-how-to-run)
-11. [Team and rules](#11-team-and-rules)
+3. [Notebook Versions](#3-notebook-versions)
+   - [Version 1 (V1)](#version-1-v1)
+      - [Data handling details](#data-handling-details)
+      - [Approach in one picture](#approach-in-one-picture)
+      - [Features](#features)
+      - [Models](#models)
+      - [Validation protocol](#validation-protocol)
+      - [Results](#results)
+      - [What worked and what did not](#what-worked-and-what-did-not)
+      - [Limitations](#limitations)
+      - [How to run](#how-to-run)
+4. [Team and rules](#4-team-and-rules)
 
 ---
 
@@ -70,6 +73,12 @@ Targets are scaled so that **predicting 0 gives an RMSE of about 1.0** on every 
 
 **The 29 tabular columns** fall into four groups: weather (temperature, humidity, wind speed, precipitation, solar radiation), terrain (elevation, slope), calendar (cyclic month encoding) and supplied image summaries (cloud fraction and 18 image indices).
 
+## 3. Notebook Versions
+
+### Version 1 (V1)
+
+#### Data handling details
+
 **Rules the code follows**
 
 - `site_key` exists only in train. It is **never a feature**. It is used only to build site-grouped folds.
@@ -77,7 +86,7 @@ Targets are scaled so that **predicting 0 gives an RMSE of about 1.0** on every 
 - Elevation and slope are kept out of the tree models, because terrain values would help a tree identify a site. Ridge keeps them.
 - Assertions stop the run early if anything is off: 29 tabular columns, unique ids, the same id order in test and sample submission, no infinite feature values.
 
-## 3. Approach in one picture
+#### Approach in one picture
 
 ```
  chips (14 layers) ─► clear-pixel mask ─► feature families ─┐
@@ -94,7 +103,7 @@ Targets are scaled so that **predicting 0 gives an RMSE of about 1.0** on every 
 
 Core idea: **features that describe a place** let a flexible model memorize a site, while **features that describe an event** (a hot pixel, a texture contrast, calm air) can carry over to new sites. Each target gets only the features and models that help on unseen sites.
 
-## 4. Features
+#### Features
 
 All chip statistics are computed from clear pixels and cached to disk, so each chip is processed once.
 
@@ -117,7 +126,7 @@ All chip statistics are computed from clear pixels and cached to disk, so each c
 - **A2 (aerosol, 5 columns):** solar radiation times four surface columns (bare-surface share, share of B12 above 0.30, share of B2 above 0.15, 90th percentile of B1/B2), plus temperature times bare-surface share. Heat over dry ground lifts dust.
 - **F1 (fire):** finer rank features (1st, 5th, 25th hottest pixel, and so on).
 
-## 5. Models
+#### Models
 
 Models are small on purpose. With 81 sites a deep model learns each site's average.
 
@@ -150,7 +159,7 @@ Models are small on purpose. With 81 sites a deep model learns each site's avera
 - **Shrinkage:** one multiplier per target, picked from 21 values between 0 and 1 on out-of-fold predictions, blends the prediction with 0.
 - **Fire floor:** `t_firms` cannot go below the no-detection level (the training minimum, -0.439). A value below it is farther from every possible truth than the floor itself, so clipping can only reduce error.
 
-## 6. Validation protocol
+#### Validation protocol
 
 Rows from one site share weather, terrain and surface, so ordinary cross-validation leaks site identity. **Every number that guides a decision here comes from splits that hold out whole sites.**
 
@@ -159,7 +168,7 @@ Rows from one site share weather, terrain and surface, so ordinary cross-validat
 - **Adoption rule, fixed before looking at results.** An idea is kept only if overall MCRMSE improves by at least **0.001**, in at least **75%** of runs, and by at least 0.001 in **each of two partition groups**. A pass is only a candidate and must repeat on fresh partitions.
 - **Wider ensembles (v103).** Four candidates (W103a to W103d) with more members per target replace the v102 model only if they beat it by at least 0.0005.
 
-## 7. Results
+#### Results
 
 **Local, on held-out sites** (from the project write-up)
 
@@ -193,7 +202,7 @@ Rows from one site share weather, terrain and surface, so ordinary cross-validat
 
 The blend's validation gain over v138 alone is only about 0.0001, so part of its leaderboard gain is probably noise. It is submitted next to v138 alone, never as the only submission.
 
-## 8. What worked and what did not
+#### What worked and what did not
 
 **Worked**
 
@@ -208,7 +217,7 @@ The blend's validation gain over v138 alone is only about 0.0001, so part of its
 - Extra shrinking or gating by model disagreement, and isotonic calibration.
 - Dropping the same columns for `t_aai`, `t_no2` or `t_co`.
 
-## 9. Limitations
+#### Limitations
 
 - All searches reuse the same 81 sites, and held-out sites come from the same period as training. The protocol **cannot measure the shift to the later test period**.
 - Methane and CO stay near zero skill. The models themselves expect very little (strong shrinkage, small prediction spread).
@@ -216,7 +225,7 @@ The blend's validation gain over v138 alone is only about 0.0001, so part of its
 - Two candidates that passed the local rule (W3 and E13) did not help on the public leaderboard.
 - The physical reasons behind P1 and A2 are our motivation for choosing the features, not tested mechanisms.
 
-## 10. How to run
+#### How to run
 
 1. Open the notebook on Kaggle and attach the competition data (`train.csv`, `test.csv`, `sample_submission.csv`, `images/`).
 2. Keep `FAST = False` (the default). `FAST` is only a smoke-test switch.
@@ -225,7 +234,7 @@ The blend's validation gain over v138 alone is only about 0.0001, so part of its
 
 Dependencies: Python, NumPy, pandas, SciPy, scikit-learn, CatBoost, joblib (LightGBM and XGBoost are imported by the notebook).
 
-## 11. Team and rules
+## 4. Team and rules
 
 **Team:** Obscura Nexus Quartet (Maria Nadeem, Mehak Iftikhar, Anila Bukhari, Maria Aqdas)
 
